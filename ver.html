@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Тез Терүү Жарышы</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: #121212;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+
+    .dashboard {
+      display: flex;
+      justify-content: space-between;
+      width: 800px;
+      margin-bottom: 15px;
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    .badge {
+      background: #222;
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: 1px solid #333;
+    }
+
+    /* Жарыш жолу */
+    .track {
+      width: 800px;
+      background: #2c2c2c;
+      border-radius: 10px;
+      padding: 15px;
+      border: 3px solid #444;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .lane {
+      height: 55px;
+      border-bottom: 2px dashed #555;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .lane:last-child {
+      border-bottom: none;
+    }
+
+    .car {
+      position: absolute;
+      left: 0;
+      font-size: 32px;
+      transition: left 0.2s ease-out;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .car-label {
+      font-size: 12px;
+      background: rgba(0, 0, 0, 0.7);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .finish-line {
+      position: absolute;
+      right: 30px;
+      top: 0;
+      bottom: 0;
+      width: 10px;
+      background: repeating-linear-gradient(
+        45deg,
+        #fff,
+        #fff 10px,
+        #000 10px,
+        #000 20px
+      );
+    }
+
+    /* Текст терүү бөлүгү */
+    .typing-box {
+      width: 800px;
+      background: #1e1e1e;
+      padding: 20px;
+      border-radius: 10px;
+      margin-top: 20px;
+      font-size: 24px;
+      letter-spacing: 1px;
+      line-height: 1.5;
+      border: 1px solid #333;
+    }
+
+    .correct { color: #4caf50; }
+    .incorrect { color: #f44336; background: rgba(244, 67, 54, 0.2); }
+    .current { border-bottom: 3px solid #2196f3; }
+
+    input {
+      width: 800px;
+      padding: 15px;
+      font-size: 20px;
+      margin-top: 15px;
+      border-radius: 8px;
+      border: 2px solid #2196f3;
+      background: #181818;
+      color: #fff;
+      outline: none;
+    }
+
+    button {
+      margin-top: 15px;
+      padding: 12px 25px;
+      font-size: 16px;
+      background: #2196f3;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button:hover { background: #1976d2; }
+  </style>
+</head>
+<body>
+
+  <div class="dashboard">
+    <div class="badge">Ылдамдык: <span id="wpm">0</span> WPM</div>
+    <div class="badge">Убакыт: <span id="timer">0.0</span> сек</div>
+  </div>
+
+  <div class="track">
+    <div class="finish-line"></div>
+    <div class="lane">
+      <div class="car" id="player-car">🏎️ <span class="car-label" style="background:#4caf50;">Сиз</span></div>
+    </div>
+    <div class="lane">
+      <div class="car" id="bot1-car">🚗 <span class="car-label">Бот 1</span></div>
+    </div>
+    <div class="lane">
+      <div class="car" id="bot2-car">🚙 <span class="car-label">Бот 2</span></div>
+    </div>
+  </div>
+
+  <div class="typing-box" id="quote-display"></div>
+  <input type="text" id="input-field" placeholder="Жарышты баштоо үчүн ушул жерге жазыңыз..." autofocus>
+  <button onclick="resetGame()">Кайра баштоо</button>
+
+  <script>
+    const texts = [
+      "Адамдын эң кымбат байлыгы бул убакыт жана билим.",
+      "Программалоо логикалык ой жүгүртүүнү өнүктүрөт.",
+      "Клавиатурада тез терүү үчүн күн сайын машыгуу керек."
+    ];
+
+    let currentText = "";
+    let startTime = null;
+    let timerInterval = null;
+    let botInterval = null;
+    let bot1Pos = 0;
+    let bot2Pos = 0;
+    let isFinished = false;
+    const quoteDisplay = document.getElementById('quote-display');
+        const inputField = document.getElementById('input-field');
+        const wpmDisplay = document.getElementById('wpm');
+        const timerDisplay = document.getElementById('timer');
+        const playerCar = document.getElementById('player-car');
+        const bot1Car = document.getElementById('bot1-car');
+        const bot2Car = document.getElementById('bot2-car');
+
+        function initGame() {
+            currentText = texts[Math.floor(Math.random() * texts.length)];
+            quoteDisplay.innerHTML = '';
+            currentText.split('').forEach((char, index) => {
+                const span = document.createElement('span');
+                span.innerText = char;
+                if (index === 0) span.classList.add('current');
+                quoteDisplay.appendChild(span);
+            });
+        }
+
+        inputField.addEventListener('input', () => {
+            if (isFinished) return;
+
+            if (!startTime) {
+                startTime = new Date();
+                startTimers();
+            }
+
+            const arrayQuote = quoteDisplay.querySelectorAll('span');
+            const arrayValue = inputField.value.split('');
+            let correctChars = 0;
+
+            arrayQuote.forEach((charSpan, index) => {
+                const character = arrayValue[index];
+                charSpan.classList.remove('current');
+
+                if (character == null) {
+                    charSpan.classList.remove('correct', 'incorrect');
+                } else if (character === charSpan.innerText) {
+                    charSpan.classList.add('correct');
+                    charSpan.classList.remove('incorrect');
+                    correctChars++;
+                } else {
+                    charSpan.classList.add('incorrect');
+                    charSpan.classList.remove('correct');
+                }
+            });
+
+            if (arrayValue.length < arrayQuote.length) {
+                arrayQuote[arrayValue.length].classList.add('current');
+            }
+
+            // Машинаны жылдыруу (максимум 700px)
+            const progress = correctChars / currentText.length;
+            playerCar.style.left = { $ { progress * 700 } px;
+
+            // Финишке жетүү
+            if (correctChars === currentText.length) {
+                finishGame("Куттуктайбыз! Сиз жеңдиңиз!");
+            }
+        });
+
+        function startTimers() {
+            timerInterval = setInterval(() => {
+                const elapsedSeconds = (new Date() - startTime) / 1000;
+                timerDisplay.innerText = elapsedSeconds.toFixed(1);
+
+                const wordsTyped = inputField.value.length / 5;
+                const minutes = elapsedSeconds / 60;
+                const wpm = minutes > 0 ? Math.round(wordsTyped / minutes) : 0;
+                wpmDisplay.innerText = wpm;
+            }, 100);
+
+            // Боттордун кыймылы
+            botInterval = setInterval(() => 
+                bot1Pos += Math.random() * 6;
+                bot2Pos += Math.random() * 5;
+                bot1Car.style.left =${Math.min(bot1Pos, 700) } px;
+                bot2Car.style.left = ${ Math.min(bot2Pos, 700) } px;
+
+                if (bot1Pos >= 700 || bot2Pos >= 700) {
+                    finishGame("Боттор озуп кетти! Кайра аракет кылыңыз.");
+                }
+            }, 200);
+        }
+
+        function finishGame(message) {
+            isFinished = true;
+            clearInterval(timerInterval);
+            clearInterval(botInterval);
+            inputField.disabled = true;
+            setTimeout(() => alert(message), 100);
+        }
+
+        function resetGame() {
+            clearInterval(timerInterval);
+            clearInterval(botInterval);
+            startTime = null;
+            isFinished = false;
+            bot1Pos = 0;
+            bot2Pos = 0;
+            inputField.value = '';
+            inputField.disabled = false;
+            wpmDisplay.innerText = '0';
+            timerDisplay.innerText = '0.0';
+            playerCar.style.left = '0px';
+            bot1Car.style.left = '0px';
+            bot2Car.style.left = '0px';
+            initGame();
+            inputField.focus();
+        }
+
+        initGame();
+  </script>
+</body>
+
+</html>
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+  <meta charset="UTF-8">
+  <title>Тез Терүү Жарышы</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #121212;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .dashboard {
+      display: flex;
+      justify-content: space-between;
+      width: 760px;
+      margin-bottom: 15px;
+      font-size: 20px;
+      font-weight: bold;
+    }
+    .badge {
+      background: #222;
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: 1px solid #444;
+    }
+    .track {
+      width: 760px;
+      background: #2c2c2c;
+      border-radius: 10px;
+      padding: 15px;
+      border: 3px solid #555;
+      position: relative;
+    }
+    .lane {
+      height: 55px;
+      border-bottom: 2px dashed #666;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .lane:last-child { border-bottom: none; }
+    .car {
+      position: absolute;
+      left: 0;
+      font-size: 32px;
+      transition: left 0.15s ease-out;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .car-label {
+      font-size: 13px;
+      background: #000;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .finish-line {
+      position: absolute;
+      right: 30px;
+      top: 0;
+      bottom: 0;
+      width: 10px;
+      background: repeating-linear-gradient(45deg, #fff, #fff 10px, #000 10px, #000 20px);
+    }
+    .typing-box {
+      width: 760px;
+      background: #1e1e1e;
+      padding: 20px;
+      border-radius: 10px;
+      margin-top: 20px;
+      font-size: 26px;
+      letter-spacing: 1px;
+      border: 2px solid #444;
+      min-height: 40px;
+    }
+    .correct { color: #4caf50; }
+    .incorrect { color: #ff5252; background: rgba(255, 82, 82, 0.25); }
+    .current { border-bottom: 3px solid #2196f3; }
+    input {
+      width: 760px;
+      padding: 15px;
+      font-size: 20px;
+      margin-top: 15px;
+      border-radius: 8px;
+      border: 2px solid #2196f3;
+      background: #181818;
+      color: #fff;
+      outline: none;
+    }
+    button {
+      margin-top: 15px;
+      padding: 12px 25px;
+      font-size: 16px;
+      background: #2196f3;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="dashboard">
+    <div class="badge">Ылдамдык: <span id="wpm">0</span> WPM</div>
+    <div class="badge">Убакыт: <span id="timer">0.0</span> сек</div>
+  </div>
+
+  <div class="track">
+    <div class="finish-line"></div>
+    <div class="lane">
+      <div class="car" id="player-car">🏎️ <span class="car-label" style="background:#4caf50;">Сиз</span></div>
+    </div>
+    <div class="lane">
+      <div class="car" id="bot1-car">🚗 <span class="car-label">Бот 1</span></div>
+    </div>
+    <div class="lane">
+      <div class="car" id="bot2-car">🚙 <span class="car-label">Бот 2</span></div>
+    </div>
+  </div>
+
+  <div class="typing-box" id="quote-display">Текст жүктөлүүдө...</div>
+  <input type="text" id="input-field" placeholder="Жогорудагы текстти ушул жерге жазыңыз..." autofocus>
+  <button id="reset-btn">Кайра баштоо</button>
+
+  <script>
+    const texts = [
+      "if you fancy a portion of fast typing race",
+      "practice every day to increase your typing speed",
+      "coding is fun when you build your own games"
+    ];
+
+    let currentText = "";
+    let startTime = null;
+    let timerInterval = null;
+    let botInterval = null;
+    let bot1Pos = 0;
+    let bot2Pos = 0;
+    let isFinished = false;
+
+    const quoteDisplay = document.getElementById('quote-display');
+    const inputField = document.getElementById('input-field');
+    const wpmDisplay = document.getElementById('wpm');
